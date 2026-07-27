@@ -34,3 +34,12 @@ def require_login():
 
 def logout():
     st.session_state.pop("user", None)
+
+
+def get_secret(name: str) -> str | None:
+    """Safe st.secrets lookup — returns None instead of raising when no
+    secrets.toml exists at all (e.g. first local run before it's created)."""
+    try:
+        return st.secrets.get(name)
+    except Exception:
+        return None
