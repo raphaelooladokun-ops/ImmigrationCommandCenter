@@ -1,0 +1,177 @@
+:root {
+  --navy: #0a2540;
+  --navy-tint: #6b7c93;
+  --teal: #1abc9c;
+  --teal-dark: #149c81;
+  --red: #e24b4a;
+  --coral: #ef9f27;
+  --amber: #f5c518;
+  --grey-bg: #f4f6f8;
+  --card-bg: #ffffff;
+  --border: #e1e6ec;
+  --text: var(--navy);
+  --text-muted: #5b6b7e;
+
+  --font-title: 'Montserrat', sans-serif;
+  --font-body: 'Lato', sans-serif;
+
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--grey-bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+.title,
+.heading {
+  font-family: var(--font-title);
+  color: var(--navy);
+  margin: 0;
+}
+
+.title {
+  font-size: 1.7rem;
+  font-weight: 800;
+}
+
+.heading {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.subtitle {
+  font-family: var(--font-body);
+  font-weight: 700;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+}
+
+.btn {
+  border: none;
+  border-radius: 8px;
+  padding: 0.6rem 1.1rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+  background: var(--teal);
+  color: white;
+  transition: background 0.15s ease;
+}
+.btn:hover {
+  background: var(--teal-dark);
+}
+.btn.secondary {
+  background: transparent;
+  color: var(--navy);
+  border: 1.5px solid var(--border);
+}
+.btn.secondary:hover {
+  background: var(--grey-bg);
+}
+.btn.danger {
+  background: var(--red);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: white;
+  white-space: nowrap;
+}
+
+/* Semantic triage colours — consistent everywhere (§2, §5) */
+.pill-expired,
+.pill-urgent {
+  background: var(--red);
+}
+.pill-renewal_due,
+.pill-immediate_prep,
+.pill-reminder_30 {
+  background: var(--coral);
+}
+.pill-renewal_soon,
+.pill-reminder_60,
+.pill-in_progress {
+  background: var(--amber);
+  color: var(--navy);
+}
+.pill-upcoming,
+.pill-reminder_90,
+.pill-almost_ready,
+.pill-monitoring {
+  background: #dce3ea;
+  color: var(--navy);
+}
+.pill-ready,
+.pill-active {
+  background: var(--teal);
+}
+.pill-pur,
+.pill-neutral {
+  background: var(--navy-tint);
+}
+.pill-not_ready {
+  background: var(--red);
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 720px) {
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
