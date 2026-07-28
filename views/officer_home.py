@@ -3,15 +3,15 @@ from sqlalchemy.orm import joinedload
 
 from lib import nav
 from lib.auth import current_user
-from lib.chrome import sidebar_chrome
+from lib.chrome import sidebar_chrome, show_sample_data
 from lib.db import session_scope
-from lib.models import Job, Expatriate
+from lib.models import Job, Company, Expatriate
 from lib.serialize import serialize_job
 from lib.theme import inject_css, pill_html, fmt_date
 
 
-def _load_jobs(session, company_scope: str | None):
-    q = session.query(Job).options(
+def _load_jobs(session, company_scope: str | None, include_sample: bool):
+    q = session.query(Job).join(Company).options(
         joinedload(Job.doc_items),
         joinedload(Job.company),
         joinedload(Job.expatriate).joinedload(Expatriate.quota_position),
@@ -19,6 +19,8 @@ def _load_jobs(session, company_scope: str | None):
     )
     if company_scope:
         q = q.filter(Job.company_id == company_scope)
+    if not include_sample:
+        q = q.filter(Company.is_sample.is_(False))
     return [serialize_job(j) for j in q.all()]
 
 
@@ -61,7 +63,7 @@ def render():
 
     with session_scope() as session:
         company_scope = user["company_id"] if user["role"] == "client" else None
-        jobs = _load_jobs(session, company_scope)
+        jobs = _load_jobs(session, company_scope, show_sample_data())
 
         buckets = {
             "not_ready_expiring": [j for j in jobs if j["quadrant"] == "not_ready_expiring"],

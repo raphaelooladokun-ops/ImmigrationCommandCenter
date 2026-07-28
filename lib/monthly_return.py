@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from lib.models import Company, QuotaPosition, Expatriate
+from lib.validation import check_understudies, check_passport_no, check_ecerpac_no, check_permit_dates
 
 
 def _fmt_date(d: dt.date | None) -> str | None:
@@ -50,8 +51,8 @@ def build_return_pack(session: Session, company_id: str, month: str, facts: dict
         active_expats = [e for e in pos.expatriates if e.status == "active"]
         filling = active_expats[0] if active_expats else None
         utilized = filling is not None
-        if not pos.understudies:
-            flags.append({"severity": "warning", "message": f"{pos.role}: quota position has no understudy listed."})
+        if (msg := check_understudies(len(pos.understudies))):
+            flags.append({"severity": "warning", "message": f"{pos.role}: {msg}"})
         quota_utilization.append({
             "sn": i + 1,
             "quota_position_id": pos.id,
@@ -73,10 +74,10 @@ def build_return_pack(session: Session, company_id: str, month: str, facts: dict
     sn = 0
     for expat in expatriates:
         sn += 1
-        if not expat.passport_no:
-            flags.append({"severity": "error", "message": f"{expat.full_name}: passport number is blank."})
-        if not expat.ecerpac_no or "await" in (expat.ecerpac_no or "").lower():
-            flags.append({"severity": "error", "message": f"{expat.full_name}: e-CERPAC number is missing or malformed."})
+        if (msg := check_passport_no(expat.passport_no)):
+            flags.append({"severity": "error", "message": f"{expat.full_name}: {msg}"})
+        if (msg := check_ecerpac_no(expat.ecerpac_no)):
+            flags.append({"severity": "error", "message": f"{expat.full_name}: {msg}"})
         visa_cerpac.append({
             "sn": sn,
             "person_id": expat.id,
@@ -99,10 +100,10 @@ def build_return_pack(session: Session, company_id: str, month: str, facts: dict
         for dep in expat.dependants:
             if dep.status == "deleted":
                 continue
-            if not dep.granted_date or not dep.expiry_date:
-                flags.append({"severity": "warning", "message": f"{dep.full_name} (dependant of {expat.full_name}): missing permit dates."})
-            if not dep.passport_no:
-                flags.append({"severity": "error", "message": f"{dep.full_name}: passport number is blank."})
+            if (msg := check_permit_dates(dep.granted_date, dep.expiry_date)):
+                flags.append({"severity": "warning", "message": f"{dep.full_name} (dependant of {expat.full_name}): {msg}"})
+            if (msg := check_passport_no(dep.passport_no)):
+                flags.append({"severity": "error", "message": f"{dep.full_name}: {msg}"})
             visa_cerpac.append({
                 "sn": None,
                 "person_id": dep.id,

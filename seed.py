@@ -1,20 +1,27 @@
-"""Seed the database with the officer's real June 2026 Geeta Plastic Products
-monthly returns pack, plus a small Altius Manufacturing example that
-demonstrates the quota gate and an overstay-risk red cell.
+"""Ensures the synthetic "Sample" company set (Geeta Plastic Products +
+Altius Manufacturing) and the three demo/admin login accounts exist.
 
-Run with: python seed.py  (drops and recreates the schema first)
+Deliberately NON-DESTRUCTIVE and idempotent — safe to run any number of
+times against a database that already holds real client data. It never
+drops, truncates, or overwrites existing rows; it only inserts the sample
+companies (flagged is_sample=True) and demo users if they aren't already
+there. Real data entered through the app is never touched.
+
+Run with: python seed.py
 """
 
 import datetime as dt
 
 import bcrypt
-from sqlalchemy import text
 
-from lib.db import engine, session_scope, new_id
+from lib.db import session_scope, new_id
+from lib.migrate import run_migrations
 from lib.models import (
-    Base, Company, QuotaPosition, Understudy, Expatriate, Dependant, Job, DocItem, JobStageEvent, MonthlyReturn, User,
+    Company, QuotaPosition, Understudy, Expatriate, Dependant, Job, DocItem, JobStageEvent, MonthlyReturn, User,
 )
 from lib.monthly_return import build_return_pack
+
+SAMPLE_COMPANY_NAME = "Geeta Plastic Products Nigeria Limited"
 
 
 def d(s: str | None) -> dt.date | None:
@@ -22,13 +29,6 @@ def d(s: str | None) -> dt.date | None:
         return None
     m, day, y = (int(x) for x in s.split("/"))
     return dt.date(y, m, day)
-
-
-def reset_schema():
-    with engine.begin() as conn:
-        conn.execute(text("DROP SCHEMA public CASCADE"))
-        conn.execute(text("CREATE SCHEMA public"))
-    Base.metadata.create_all(engine)
 
 
 POSITION_SEEDS = [
@@ -132,15 +132,34 @@ EXPAT_SEEDS = [
 ]
 
 
+SAMPLE_COMPANY_NAMES = [SAMPLE_COMPANY_NAME, "Altius Manufacturing Ltd"]
+
+
+def _backfill_is_sample_flag(session):
+    """Installs from before is_sample existed have the two sample companies
+    stored with is_sample=False. Flip that on by name — idempotent, and
+    scoped only to these two known sample company names."""
+    session.query(Company).filter(
+        Company.name.in_(SAMPLE_COMPANY_NAMES), Company.is_sample.is_(False)
+    ).update({Company.is_sample: True}, synchronize_session=False)
+
+
 def seed():
-    reset_schema()
+    run_migrations()
 
     with session_scope() as session:
+        _backfill_is_sample_flag(session)
+        if session.query(Company).filter(Company.name == SAMPLE_COMPANY_NAME).first():
+            print("Sample data already present — skipping (this never overwrites real data).")
+            _ensure_users(session)
+            return
+
         geeta = Company(
-            id=new_id(), name="Geeta Plastic Products Nigeria Limited", rc_number="RC-GEETA-0001",
+            id=new_id(), name=SAMPLE_COMPANY_NAME, rc_number="RC-GEETA-0001",
             business_type="Plastic Manufacturing",
             full_address="Plot 9, Block E Badejo Kalesanwo Street Matori Industrial Estate, Mushin, Lagos.",
             itf_status="active", itf_expiry=d("12/31/2026"), nsitf_status="none",
+            is_sample=True,
         )
         session.add(geeta)
         session.flush()
@@ -246,6 +265,7 @@ def seed():
             id=new_id(), name="Altius Manufacturing Ltd", rc_number="RC-ALTIUS-0002",
             business_type="Industrial Equipment", full_address="14 Amuwo Odofin Industrial Layout, Lagos.",
             itf_status="expired", itf_expiry=d("3/1/2026"), nsitf_status="none",
+            is_sample=True,
         )
         session.add(altius)
         session.flush()
@@ -322,15 +342,29 @@ def seed():
         # ---------------------------------------------------------------------
         # Users — one per role. Client user is scoped to Geeta.
         # ---------------------------------------------------------------------
-        pw_hash = bcrypt.hashpw(b"password123", bcrypt.gensalt()).decode()
-        session.add_all([
-            User(id=new_id(), email="officer@rabbiconsult.com", password_hash=pw_hash, role="officer", full_name="Rabbi (Officer)"),
-            User(id=new_id(), email="principal@rabbiconsult.com", password_hash=pw_hash, role="principal", full_name="Principal"),
-            User(id=new_id(), email="client@geetaplastic.com", password_hash=pw_hash, role="client", full_name="Geeta Plastic Contact", company_id=geeta.id),
-        ])
+        _ensure_users(session, geeta_id=geeta.id)
 
     print("Seed complete.")
     print("Login: officer@rabbiconsult.com / principal@rabbiconsult.com / client@geetaplastic.com — password: password123")
+
+
+def _ensure_users(session, geeta_id: str | None = None):
+    """Create the three demo accounts only if they don't already exist —
+    never overwrites an existing user's password."""
+    wanted = [
+        ("officer@rabbiconsult.com", "officer", "Rabbi (Officer)", None),
+        ("principal@rabbiconsult.com", "principal", "Principal", None),
+        ("client@geetaplastic.com", "client", "Geeta Plastic Contact", geeta_id),
+    ]
+    pw_hash = bcrypt.hashpw(b"password123", bcrypt.gensalt()).decode()
+    for email, role, full_name, company_id in wanted:
+        if session.query(User).filter(User.email == email).first():
+            continue
+        if role == "client" and company_id is None:
+            company_id = (
+                session.query(Company.id).filter(Company.name == SAMPLE_COMPANY_NAME).scalar()
+            )
+        session.add(User(id=new_id(), email=email, password_hash=pw_hash, role=role, full_name=full_name, company_id=company_id))
 
 
 if __name__ == "__main__":

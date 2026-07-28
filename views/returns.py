@@ -2,13 +2,65 @@ import datetime as dt
 
 import pandas as pd
 import streamlit as st
+from sqlalchemy.orm import joinedload
 
 from lib import nav
 from lib.chrome import sidebar_chrome
 from lib.db import session_scope, new_id
-from lib.models import Company, MonthlyReturn
+from lib.forms import understudy_form, expatriate_form, dependant_form
+from lib.models import Company, MonthlyReturn, QuotaPosition, Expatriate
 from lib.monthly_return import build_return_pack
-from lib.theme import inject_css, fmt_date
+from lib.theme import inject_css, fmt_date, permit_type_label
+
+
+def _render_delta_section(session, company_id: str):
+    """§9 step 2 / Task 1b — quick register edits without leaving the return
+    flow: add/remove understudy, update CERPAC/passport, mark a deletion,
+    add a dependant. All facts are still validated on save (lib/validation)."""
+    positions = session.query(QuotaPosition).filter(QuotaPosition.company_id == company_id).order_by(QuotaPosition.role).all()
+    expats = session.query(Expatriate).options(joinedload(Expatriate.dependants)).filter(
+        Expatriate.company_id == company_id, Expatriate.status != "deleted"
+    ).order_by(Expatriate.full_name).all()
+
+    tab1, tab2, tab3 = st.tabs(["Understudies", "Expatriates (CERPAC/passport/deletion)", "Dependants"])
+
+    with tab1:
+        if not positions:
+            st.caption("No quota positions on this company yet.")
+        else:
+            pos_label = st.selectbox("Quota position", [p.role for p in positions], key="delta_pos_select")
+            pos = next(p for p in positions if p.role == pos_label)
+            for u in pos.understudies:
+                uc1, uc2 = st.columns([4, 1])
+                uc1.write(f"{u.full_name} — *{u.qualification or ''}*")
+                if uc2.button("Remove", key=f"delta_rm_understudy_{u.id}"):
+                    session.delete(u)
+                    st.rerun()
+            if understudy_form(session, pos.id, key_prefix=f"delta_new_understudy_{pos.id}"):
+                st.rerun()
+
+    with tab2:
+        if not expats:
+            st.caption("No expatriates on this company yet.")
+        else:
+            expat_label = st.selectbox("Expatriate", [e.full_name for e in expats], key="delta_expat_select")
+            expat = next(e for e in expats if e.full_name == expat_label)
+            position_choices = {"— none / unassigned —": None} | {p.role: p.id for p in positions}
+            if expatriate_form(session, company_id, position_choices, expatriate=expat, key_prefix=f"delta_edit_expat_{expat.id}"):
+                st.rerun()
+
+    with tab3:
+        if not expats:
+            st.caption("No expatriates on this company yet.")
+        else:
+            expat_label2 = st.selectbox("Expatriate", [e.full_name for e in expats], key="delta_dep_expat_select")
+            expat2 = next(e for e in expats if e.full_name == expat_label2)
+            for d in expat2.dependants:
+                if d.status == "deleted":
+                    continue
+                st.write(f"- {d.full_name} ({d.relationship_})")
+            if dependant_form(session, expat2.id, key_prefix=f"delta_new_dependant_{expat2.id}"):
+                st.rerun()
 
 
 def _facts_from(mr) -> dict:
@@ -44,7 +96,7 @@ def _render_pack(pack: dict):
     df2 = pd.DataFrame([{
         "#": r["sn"] or "", "Name": r["name"], "Sex": r["sex"] or "—", "Nationality": r["nationality"] or "—",
         "Passport": r["passport_no"] or "—", "e-CERPAC": r["ecerpac_no"] or "—", "Position": r["position"],
-        "Permit": r["permit_type"] or "—", "Granted": fmt_date(r["granted_date"]), "Expiry": fmt_date(r["expiry_date"]),
+        "Permit": permit_type_label(r["permit_type"]), "Granted": fmt_date(r["granted_date"]), "Expiry": fmt_date(r["expiry_date"]),
     } for r in pack["visa_cerpac"]])
     st.dataframe(df2, use_container_width=True, hide_index=True)
 
@@ -86,7 +138,11 @@ def _render_return_detail(return_id: str):
                 _render_pack(mr.snapshot_json)
             return
 
-        st.markdown("#### Step 1 — this month's facts (delta capture)")
+        st.markdown("#### Step 1 — apply this month's changes")
+        st.caption("Add/remove an understudy, update a CERPAC/passport, mark a deletion, or add a dependant — right here, before generating.")
+        _render_delta_section(session, mr.company_id)
+
+        st.markdown("#### Step 2 — this month's facts")
         with st.form("facts_form"):
             fc1, fc2, fc3 = st.columns(3)
             senior = fc1.number_input("Nigerians — senior", min_value=0, value=mr.nigerian_senior_count)
@@ -94,7 +150,6 @@ def _render_return_detail(return_id: str):
             junior = fc3.number_input("Nigerians — junior", min_value=0, value=mr.nigerian_junior_count)
             sig_name = st.text_input("Signatory name", value=mr.signatory_name or "")
             sig_pos = st.text_input("Signatory position", value=mr.signatory_position or "")
-            st.caption("Understudy changes, new CERPAC/passport numbers, and deletions are applied directly on the company's register (Companies → this company) before generating.")
             if st.form_submit_button("Save facts"):
                 mr.nigerian_senior_count = senior
                 mr.nigerian_middle_count = middle
@@ -103,7 +158,7 @@ def _render_return_detail(return_id: str):
                 mr.signatory_position = sig_pos or None
                 st.rerun()
 
-        st.markdown("#### Step 2 — generate")
+        st.markdown("#### Step 3 — generate")
         if st.button("Generate return", type="primary"):
             pack = build_return_pack(session, mr.company_id, mr.month, _facts_from(mr))
             mr.generated_at = dt.datetime.utcnow()
@@ -113,7 +168,7 @@ def _render_return_detail(return_id: str):
         if pack:
             _render_pack(pack)
 
-            st.markdown("#### Step 3 — file")
+            st.markdown("#### Step 4 — file")
             error_flags = [f for f in pack["validation_flags"] if f["severity"] == "error"]
             if st.button("Mark filed", type="primary"):
                 if error_flags and not st.session_state.get(f"force_{mr.id}"):

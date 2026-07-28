@@ -2,9 +2,9 @@ import streamlit as st
 from sqlalchemy.orm import joinedload
 
 from lib import nav
-from lib.chrome import sidebar_chrome
+from lib.chrome import sidebar_chrome, show_sample_data
 from lib.db import session_scope
-from lib.models import Job, QuotaPosition, Expatriate
+from lib.models import Job, QuotaPosition, Expatriate, Company
 from lib.serialize import serialize_job
 from lib.theme import inject_css, pill_html, fmt_date
 
@@ -16,16 +16,22 @@ def render():
     st.markdown('<h1 class="icc-title" style="font-size:1.7rem;">Principal Oversight</h1>', unsafe_allow_html=True)
 
     with session_scope() as session:
-        jobs = session.query(Job).options(
+        include_sample = show_sample_data()
+        jobs_q = session.query(Job).join(Company).options(
             joinedload(Job.doc_items), joinedload(Job.company),
             joinedload(Job.expatriate).joinedload(Expatriate.quota_position),
             joinedload(Job.quota_position),
-        ).all()
-        sjobs = [serialize_job(j) for j in jobs]
+        )
+        if not include_sample:
+            jobs_q = jobs_q.filter(Company.is_sample.is_(False))
+        sjobs = [serialize_job(j) for j in jobs_q.all()]
         red_cell = [j for j in sjobs if j["quadrant"] == "not_ready_expiring"]
         in_query = [j for j in sjobs if j["stage"] == "query"]
 
-        vacated = session.query(QuotaPosition).options(joinedload(QuotaPosition.company)).filter(QuotaPosition.status == "vacated_not_freed").all()
+        vacated_q = session.query(QuotaPosition).join(Company).options(joinedload(QuotaPosition.company)).filter(QuotaPosition.status == "vacated_not_freed")
+        if not include_sample:
+            vacated_q = vacated_q.filter(Company.is_sample.is_(False))
+        vacated = vacated_q.all()
 
         if red_cell:
             st.markdown(f'<span class="icc-redcell-badge">{len(red_cell)} red-cell across the whole book ({len(sjobs)} jobs total)</span>', unsafe_allow_html=True)

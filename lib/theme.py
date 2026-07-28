@@ -26,8 +26,8 @@ body, p, div, span, label { font-family: 'Lato', sans-serif; }
 .icc-renewal_due, .icc-immediate_prep, .icc-reminder_30 { background: var(--coral); }
 .icc-renewal_soon, .icc-reminder_60, .icc-in_progress { background: var(--amber); color: var(--navy); }
 .icc-upcoming, .icc-reminder_90, .icc-almost_ready, .icc-monitoring { background: #dce3ea; color: var(--navy); }
-.icc-ready, .icc-active { background: var(--teal); }
-.icc-pur, .icc-neutral { background: var(--navy-tint); }
+.icc-ready, .icc-active, .icc-filed { background: var(--teal); }
+.icc-pur, .icc-neutral, .icc-none, .icc-draft { background: var(--navy-tint); }
 .icc-not_ready { background: var(--red); }
 
 .icc-card {
@@ -56,15 +56,46 @@ QUADRANT_LABELS = {
     "ready_due": "Ready — submit now", "ready_not_due": "Ready — not due yet",
     "not_ready_expiring": "Not ready & expiring — escalate", "not_ready_time_left": "Not ready — time left",
 }
+CERT_STATUS_LABELS = {"active": "Active", "expired": "Expired", "none": "Not tracked"}
+PERMIT_LABELS = {"RP_A": "RP Form A", "RP_B": "RP Form B", "TWP": "TWP", "VISITOR": "Visitor"}
 
 
 def inject_css():
     st.markdown(_CSS, unsafe_allow_html=True)
 
 
+def urgency_label(value: str) -> str:
+    return URGENCY_LABELS.get(value, value)
+
+
+def readiness_label(value: str) -> str:
+    return READINESS_LABELS.get(value, value)
+
+
+def stage_label(value: str) -> str:
+    return STAGE_LABELS.get(value, value)
+
+
+def quadrant_label(value: str) -> str:
+    return QUADRANT_LABELS.get(value, value)
+
+
 def pill_html(value: str, label: str | None = None) -> str:
-    label = label or URGENCY_LABELS.get(value, value)
+    label = label or urgency_label(value)
     return f'<span class="icc-pill icc-{value}">{label}</span>'
+
+
+def permit_type_label(value: str | None) -> str:
+    if not value:
+        return "—"
+    return PERMIT_LABELS.get(value, value)
+
+
+def cert_status_pill(status: str, prefix: str) -> str:
+    """ITF/NSITF status — 'none' means not-yet-tracked, not 'expired'; keep
+    it visually neutral rather than falsely alarming red."""
+    label = CERT_STATUS_LABELS.get(status, status)
+    return pill_html(status, f"{prefix}: {label}")
 
 
 def fmt_date(value) -> str:

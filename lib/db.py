@@ -44,13 +44,26 @@ def get_session():
 
 @contextmanager
 def session_scope():
-    """One session per Streamlit rerun — commit on success, rollback on error, always close."""
+    """One session per Streamlit rerun — commit on success, rollback on error, always close.
+
+    st.rerun()/st.stop() work by raising a BaseException that is deliberately
+    NOT a subclass of Exception (same family as SystemExit/KeyboardInterrupt) —
+    it's a control-flow signal, not an error. A plain `except Exception` lets
+    it fall straight through to `finally` and skips the commit, silently
+    discarding any writes made just before calling st.rerun() inside a `with
+    session_scope():` block. So: commit on real success AND on those signals;
+    roll back only on genuine (Exception-derived) errors.
+    """
     session = SessionLocal()
     try:
         yield session
-        session.commit()
-    except Exception:
-        session.rollback()
+    except BaseException as exc:
+        if isinstance(exc, Exception):
+            session.rollback()
+        else:
+            session.commit()
         raise
+    else:
+        session.commit()
     finally:
         session.close()

@@ -135,8 +135,15 @@ def render():
                     doc.waiting_on_client = waiting
                     st.rerun()
 
-        st.markdown("#### Query / rejection note")
-        note = st.text_area("Note", value=job.query_note or "", label_visibility="collapsed", placeholder="Ministry query, rejection reason, or internal note…")
-        if st.button("Save note"):
-            job.query_note = note
+        st.markdown("#### Query / rejection notes")
+        nc1, nc2 = st.columns(2)
+        with nc1:
+            st.markdown("**Query note**")
+            query_note = st.text_area("Query note", value=job.query_note or "", label_visibility="collapsed", placeholder="Ministry query — what came back, what's needed…", key="query_note_input")
+        with nc2:
+            st.markdown("**Rejection note**")
+            rejection_note = st.text_area("Rejection note", value=job.rejection_note or "", label_visibility="collapsed", placeholder="Reason for rejection, if any…", key="rejection_note_input")
+        if st.button("Save notes"):
+            job.query_note = query_note or None
+            job.rejection_note = rejection_note or None
             st.rerun()

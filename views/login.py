@@ -41,12 +41,13 @@ def render():
             "officer@rabbiconsult.com · principal@rabbiconsult.com · client@geetaplastic.com"
         )
 
-        with st.expander("⚙️ First-time setup / reset demo data"):
+        with st.expander("⚙️ First-time setup"):
             st.caption(
-                "Creates the database tables and loads the demo data (Geeta Plastic "
-                "Products + Altius Manufacturing + the three login accounts above). "
-                "**This erases any existing data** in the connected database — use it "
-                "once when pointing the app at a brand-new database, or to reset the demo."
+                "Creates the database tables (if they don't exist yet) and makes sure "
+                "the Sample company set (Geeta Plastic Products + Altius Manufacturing, "
+                "for sales demos) and the demo login accounts above are present. "
+                "**Safe to run any time** — it never deletes or overwrites real data; "
+                "it only adds what's missing."
             )
             expected = get_secret("SETUP_PASSWORD")
             if not expected:
@@ -56,15 +57,12 @@ def render():
                 )
             else:
                 setup_pw = st.text_input("Setup password", type="password", key="setup_pw")
-                confirm = st.checkbox("I understand this will erase all existing data.")
-                if st.button("Initialize / reset database"):
+                if st.button("Run setup"):
                     if setup_pw != expected:
                         st.error("Incorrect setup password.")
-                    elif not confirm:
-                        st.error("Please check the confirmation box first.")
                     else:
                         with st.spinner("Setting up the database — this takes a few seconds…"):
-                            from seed import seed as run_seed
+                            from seed import seed as ensure_sample_data
 
-                            run_seed()
+                            ensure_sample_data()
                         st.success("Done. Log in above with the demo accounts.")

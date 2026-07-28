@@ -51,6 +51,10 @@ class Company(Base):
     business_type: Mapped[str | None] = mapped_column(String)
     full_address: Mapped[str | None] = mapped_column(Text)
 
+    # Synthetic sales-demo company (Geeta/Altius) — never real client data.
+    # Toggle-hide or clear from Companies; never touched by real data entry.
+    is_sample: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
     itf_status: Mapped[str] = mapped_column(String, default="none")  # active | expired | none
     itf_expiry: Mapped[dt.date | None] = mapped_column(Date)
     nsitf_status: Mapped[str] = mapped_column(String, default="none")
